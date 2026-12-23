@@ -150,6 +150,11 @@ img{max-width:100%}
 .dre tr.open .ar{transform:rotate(90deg)}
 .dre th.g,.dre td.g{border-left:1px solid var(--line)}
 .ind{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.apl-k{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.apl-g{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.apl-chart svg{display:block;width:100%;height:auto}
+@media (max-width:900px){.apl-k{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.apl-k{grid-template-columns:1fr}}
 .ind .kpi .val{font-size:22px}
 .ind .kpi p{margin:0;font-size:12.5px;color:var(--muted)}
 .state{padding:60px 16px;text-align:center;color:var(--ink-2)}
@@ -231,6 +236,11 @@ img{max-width:100%}
   <section>
     <div class="sec-h"><h2>Indicadores financeiros</h2><p id="lbl-ind"></p></div>
     <div class="ind" id="ind"></div>
+  </section>
+
+  <section>
+    <div class="sec-h"><h2>Aplicações financeiras</h2><p id="lbl-apl"></p></div>
+    <div id="apl"></div>
   </section>
 
   <section>
@@ -642,6 +652,17 @@ function montarRelatorio(){
     <tr><td>Margem de segurança</td><td>${pct(I.seguranca,1)}</td><td class="lb">Receita realizada ÷ projetada</td><td>${pct(I.aproveit,1)}</td></tr>
     ${ret?`<tr><td>Retiradas de lucro no período</td><td>${brl2(ret)}</td><td class="lb">Saldo após retiradas</td><td class="${d.saldo<0?'neg':''}">${brl2(d.saldo)}</td></tr>`:''}
   </tbody></table>
+  ${(()=>{ const P=aplicacoes(idx); if(P.vazio) return ''; if(!P.det) return `<h2>Aplicações financeiras (posição de ${M[P.ref]})</h2>
+  <table class="avoid"><thead><tr><th>Banco / aplicação</th><th>Saldo em aplicação</th><th>%</th></tr></thead><tbody>
+  ${P.noRef.slice().sort((a,b)=>b.saldoFinal-a.saldoFinal).map(a=>`<tr><td>${esc(a.aplicacao)}</td><td>${money(a.saldoFinal)}</td><td>${pct(P.saldo?a.saldoFinal/P.saldo:0,1)}</td></tr>`).join('')}
+  <tr class="tot"><td>Total aplicado</td><td>${money(P.saldo)}</td><td>100%</td></tr>
+  ${P.saldoPrev!==null?`<tr class="sub"><td colspan="3" style="white-space:normal">Variação vs ${M[P.prev]}: ${(P.saldo-P.saldoPrev>=0?'+':'')+brl2(P.saldo-P.saldoPrev)}</td></tr>`:''}
+  </tbody></table>`; return `<h2>Aplicações financeiras (posição de ${M[P.ref]})</h2>
+  <table class="avoid"><thead><tr><th>Aplicação</th><th>Saldo inicial</th><th>Aportes</th><th>Resgates</th><th>Rendimento</th><th>Saldo final</th></tr></thead><tbody>
+  ${P.noRef.map(a=>`<tr><td>${esc(a.aplicacao)}${a.instituicao?' · '+esc(a.instituicao):''}</td><td>${money(a.saldoInicial)}</td><td>${money(a.aportes)}</td><td>${money(a.resgates)}</td><td>${money(a.rendimento)}</td><td>${money(a.saldoFinal)}</td></tr>`).join('')}
+  <tr class="tot"><td>Total aplicado</td><td>${money(sum(P.noRef,a=>a.saldoInicial))}</td><td>${money(sum(P.noRef,a=>a.aportes))}</td><td>${money(sum(P.noRef,a=>a.resgates))}</td><td>${money(P.rendRef)}</td><td>${money(P.saldo)}</td></tr>
+  <tr class="sub"><td colspan="6" style="white-space:normal">Rendimento no período: ${brl2(P.rendPer)} · Rendimento no ano: ${brl2(P.rendAno)}</td></tr>
+  </tbody></table>`; })()}
   <div class="two">
     <div class="avoid"><h2>Receita por tipo de serviço</h2>${tb(recT,mxR,'#1F8FAD',d.bruta)}</div>
     <div class="avoid"><h2>Despesas por categoria</h2>${tb(despT,mxD,'#E08A1E',desp)}</div>
@@ -680,7 +701,72 @@ async function gerarPDF(){
 
 /* ================= ciclo ================= */
 function setPeriodo(p){ periodo=p; document.getElementById('periodo').value=p; try{localStorage.setItem('cw-periodo',p)}catch(e){}; render(); }
-function render(){ renderKpis(); renderChart(); renderDRE(); renderInd(); renderBreak(); renderOrc(); renderLanc(); }
+/* ================= aplicações financeiras ================= */
+function aplicacoes(idx){
+  const A = (D.aplicacoes||[]).filter(a=>M.includes(a.mes));
+  const mesesCom = [...new Set(A.map(a=>M.indexOf(a.mes)))].sort((a,b)=>a-b);
+  const fim = Math.max(...idx);
+  const ref = [...mesesCom].reverse().find(i=>i<=fim);
+  if(ref===undefined) return {vazio:true, temAlguma:A.length>0};
+  const noRef = A.filter(a=>M.indexOf(a.mes)===ref);
+  const doPer = A.filter(a=>idx.includes(M.indexOf(a.mes)));
+  const ateFim = A.filter(a=>M.indexOf(a.mes)<=fim);
+  const saldo = sum(noRef,a=>a.saldoFinal), ini = sum(noRef,a=>a.saldoInicial);
+  const rendRef = sum(noRef,a=>a.rendimento);
+  const serie = M.map((m,i)=>{ const r=A.filter(a=>a.mes===m); return r.length? sum(r,a=>a.saldoFinal) : null; });
+  const prev = [...mesesCom].reverse().find(i=>i<ref);
+  const det = A.some(a=>a.rendimento||a.aportes||a.resgates||a.saldoInicial);
+  return {vazio:false, ref, noRef, saldo, prev, saldoPrev: prev===undefined?null:serie[prev], det, rentab: ini? rendRef/ini : NaN, rendRef,
+    rendPer: sum(doPer,a=>a.rendimento), aportes: sum(doPer,a=>a.aportes), resgates: sum(doPer,a=>a.resgates),
+    rendAno: sum(ateFim,a=>a.rendimento), serie, mesesCom, defasado: !idx.includes(ref)};
+}
+function renderApl(){
+  const el=document.getElementById('apl'), idx=idxDo(periodo), P=aplicacoes(idx);
+  if(P.vazio){
+    document.getElementById('lbl-apl').textContent = nomePeriodo();
+    el.innerHTML = `<div class="panel"><p class="note" style="margin:0">${P.temAlguma?'Não há aplicações lançadas até este período.':'Nenhuma aplicação lançada ainda. Preencha a aba <b>Aplicações Financeiras</b> da planilha (um lançamento por aplicação, por mês) e o painel passa a mostrar o saldo e os rendimentos aqui.'}</p></div>`;
+    return;
+  }
+  document.getElementById('lbl-apl').textContent = `Posição de ${M[P.ref]}${P.defasado?' (último mês lançado)':''}`;
+  const tile=(t,v,s,cls='')=>`<div class="kpi"><div class="lbl">${t}</div><div class="val ${cls}">${v}</div><div class="sub">${s}</div></div>`;
+  const perTxt = periodo==='ano' ? `${MS[0]}–${MS[lastFull]}` : M[+periodo];
+  // gráfico de saldo por mês
+  const W=Math.max(320,(el.clientWidth||900)-40),H=190,L=56,R=8,T=12,B=24, n=M.length, gw=(W-L-R)/n;
+  const vals=P.serie.map(x=>x||0), mx=Math.max(1,...vals), step=Math.pow(10,Math.floor(Math.log10(mx)))*(mx/Math.pow(10,Math.floor(Math.log10(mx)))>5?2:1), top=Math.ceil(mx*1.1/step)*step;
+  const y=v=>T+(H-T-B)*(1-v/top);
+  let g=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Saldo aplicado por mês">`;
+  for(let v=0; v<=top+1e-6; v+=step) g+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end" font-size="10" fill="var(--muted)">${v===0?'0':kfmt(v)}</text>`;
+  P.serie.forEach((v,i)=>{ const cx=L+gw*i+gw/2, bw=Math.min(18,gw*0.55);
+    if(v){ const h=Math.max(1,y(0)-y(v)), r=Math.min(4,h/2); g+=`<path d="M${cx-bw/2},${y(0)} v${-(h-r)} q0,${-r} ${r},${-r} h${bw-2*r} q${r},0 ${r},${r} v${h-r} z" fill="${i===P.ref?'var(--ink)':'var(--rec)'}" opacity="${i===P.ref?1:0.55}"><title>${M[i]}: ${brl2(v)}</title></path>`; }
+    g+=`<text x="${cx}" y="${H-6}" text-anchor="middle" font-size="10" fill="${i===P.ref?'var(--ink)':'var(--muted)'}" font-weight="${i===P.ref?700:500}">${MS[i]}</text>`; });
+  g+='</svg>';
+  const linhas = P.noRef.slice().sort((a,b)=>b.saldoFinal-a.saldoFinal);
+  const varV = P.saldoPrev===null? null : P.saldo-P.saldoPrev, varP = P.saldoPrev? varV/P.saldoPrev : NaN;
+  const maior = linhas[0];
+  const tilesSimples = `${tile('Saldo em aplicação', brl(P.saldo), `posição de ${M[P.ref]} · ${linhas.length} aplicaç${linhas.length>1?'ões':'ão'}`)}
+      ${tile('Variação no mês', varV===null?'–':(varV>=0?'+':'')+brl(varV), varV===null?'primeiro mês lançado':`<span class="badge ${varV>=0?'b-ok':'b-bad'}">${varV>=0?'▲':'▼'} ${pct(Math.abs(varP),1)}</span> vs ${M[P.prev]} (${brl(P.saldoPrev)})`, varV<0?'neg':'')}
+      ${tile('Maior aplicação', esc(maior.aplicacao), `${brl(maior.saldoFinal)} · ${pct(P.saldo?maior.saldoFinal/P.saldo:0,1)} do total`)}
+      ${tile('Média no ano', brl(sum(P.serie.filter((x,i)=>x!==null&&i<=P.ref),x=>x)/Math.max(1,P.serie.filter((x,i)=>x!==null&&i<=P.ref).length)), `saldo médio dos meses lançados até ${MS[P.ref]}`)}`;
+  el.innerHTML = `<div class="apl-k">${P.det?'':tilesSimples}${!P.det?'':`
+      ${tile('Saldo aplicado', brl(P.saldo), `em ${M[P.ref]} · ${linhas.length} aplicaç${linhas.length>1?'ões':'ão'}`)}
+      ${tile('Rendimento', brl(P.rendPer), `${perTxt}${periodo!=='ano'&&isFinite(P.rentab)?` · <span class="badge b-ok">${pct(P.rentab,2)} no mês</span>`:''}`)}
+      ${tile('Rendimento no ano', brl(P.rendAno), `de ${MS[0]} até ${MS[Math.max(...idx)]}`)}
+      ${tile('Aportes − resgates', brl(P.aportes-P.resgates), `${perTxt} · aportes ${brl(P.aportes)} · resgates ${brl(P.resgates)}`, (P.aportes-P.resgates)<0?'neg':'')}`}
+    </div>
+    <div class="apl-g">
+      <div class="panel"><div class="legend">Saldo aplicado no fim de cada mês</div><div class="apl-chart">${g}</div></div>
+      <div class="panel"><div class="legend">Posição por aplicação · ${M[P.ref]}</div><div class="tbl-wrap">${!P.det?`<table>
+        <thead><tr><th>Banco / aplicação</th><th>Saldo em aplicação</th><th>%</th><th style="text-align:left">Observação</th></tr></thead><tbody>
+        ${linhas.map(a=>`<tr><td style="text-align:left;white-space:normal">${esc(a.aplicacao)}</td><td><b>${money(a.saldoFinal)}</b></td><td>${pct(P.saldo?a.saldoFinal/P.saldo:0,1)}</td><td class="obs" style="text-align:left;white-space:normal;color:var(--muted)">${esc(a.obs)}</td></tr>`).join('')}
+        </tbody><tfoot><tr style="font-weight:700"><td style="text-align:left">Total</td><td>${money(P.saldo)}</td><td>100%</td><td></td></tr></tfoot></table>`:`<table>
+        <thead><tr><th>Aplicação</th><th>Saldo inicial</th><th>Aportes</th><th>Resgates</th><th>Rendimento</th><th>Saldo final</th><th>%</th></tr></thead><tbody>
+        ${linhas.map(a=>`<tr><td style="text-align:left;white-space:normal">${esc(a.aplicacao)}${a.instituicao?`<br><small style="color:var(--muted)">${esc(a.instituicao)}</small>`:''}</td><td>${money(a.saldoInicial)}</td><td>${money(a.aportes)}</td><td>${money(a.resgates)}</td><td class="pos">${money(a.rendimento)}</td><td><b>${money(a.saldoFinal)}</b></td><td>${pct(P.saldo?a.saldoFinal/P.saldo:0,1)}</td></tr>`).join('')}
+        </tbody><tfoot><tr style="font-weight:700"><td style="text-align:left">Total</td><td>${money(sum(linhas,a=>a.saldoInicial))}</td><td>${money(sum(linhas,a=>a.aportes))}</td><td>${money(sum(linhas,a=>a.resgates))}</td><td>${money(P.rendRef)}</td><td>${money(P.saldo)}</td><td>100%</td></tr></tfoot>
+      </table>`}</div></div>
+    </div>
+    <p class="note">${P.det?'Rendimentos das aplicações não entram na DRE operacional. ':''}Fonte: aba "Aplicações Financeiras" da planilha.</p>`;
+}
+function render(){ renderKpis(); renderChart(); renderDRE(); renderInd(); renderApl(); renderBreak(); renderOrc(); renderLanc(); }
 
 async function carregar(forcar){
   const r = await fetch(API+'?formato=json&chave='+encodeURIComponent(CHAVE)+(forcar?'&forcar=1':'')+'&t='+Date.now(), {credentials:'omit', redirect:'follow', cache:'no-store'});
