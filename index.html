@@ -192,6 +192,21 @@ img{max-width:100%}
 #rel .bx{display:inline-block;height:7px;border-radius:0 3px 3px 0;vertical-align:middle;margin-right:6px}
 #rel .ft{margin-top:14px;font-size:9.5px;color:#7A8199;border-top:1px solid #DCE1EA;padding-top:6px;display:flex;justify-content:space-between}
 #rel .avoid{break-inside:avoid;page-break-inside:avoid}
+#rel .rk5{grid-template-columns:repeat(5,1fr)}
+#rel .rk5 b{font-size:14.5px}
+#rel .ph{margin-top:8px !important;display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #1F326A;padding:0 0 5px;margin:0 0 4px;font-size:9.5px;color:#4A5370}
+#rel .ph b{font-family:"Michroma","Arial Black",sans-serif;font-weight:400;letter-spacing:.08em;color:#1F326A;font-size:10px}
+#rel .two{align-items:start}
+#rel .two h2{margin-top:14px}
+#rel table.kv td{padding:5px 6px}
+#rel table.dd th,#rel table.dd td{padding:2.6px 6px;font-size:10.2px}
+#rel table.dd th{font-size:8.5px}
+#rel .al{margin:6px 0 0;padding:7px 10px;border-left:3px solid #F2A638;background:#FFF7EA;font-size:10.5px;border-radius:0 6px 6px 0}
+#rel .al li{margin:2px 0}
+#rel .al ul{margin:0;padding-left:16px}
+#rel .nt{font-size:9.5px;color:#7A8199;margin:4px 0 0}
+#rel div.avoid{padding-top:10px}
+#rel div.avoid>h2:first-child,#rel div.avoid>div>h2:first-child{margin-top:4px}
 #rel .pb{break-before:page;page-break-before:always}
 </style>
 </head>
@@ -631,56 +646,87 @@ function montarRelatorio(){
   const recT = Object.entries(group(D.receitas.filter(r=>ms.includes(r.mes)),r=>r.tipo,r=>r.valor)).sort((a,b)=>b[1]-a[1]);
   const despT = Object.entries(group(D.despesas.filter(x=>ms.includes(x.mes)&&!isRetirada(x)),x=>x.tipo,x=>x.valor)).sort((a,b)=>b[1]-a[1]);
   const mxR=Math.max(1,...recT.map(x=>x[1])), mxD=Math.max(1,...despT.map(x=>x[1]));
-  const tb=(arr,mx,cor,tot)=>`<table><tbody>${arr.map(([k,v])=>`<tr><td style="white-space:normal">${esc(k)}</td><td style="width:70px;text-align:left"><span class="bx" style="width:${Math.max(2,v/mx*66)}px;background:${cor}"></span></td><td>${brl2(v)}</td><td>${pct(v/tot,1)}</td></tr>`).join('')}<tr class="tot"><td>Total</td><td></td><td>${brl2(tot)}</td><td>100%</td></tr></tbody></table>`;
+  const tb=(arr,mx,cor,tot)=>`<table class="dd"><tbody>${arr.map(([k,v])=>`<tr><td style="white-space:normal">${esc(k)}</td><td style="width:70px;text-align:left"><span class="bx" style="width:${Math.max(2,v/mx*66)}px;background:${cor}"></span></td><td>${brl2(v)}</td><td>${pct(v/tot,1)}</td></tr>`).join('')}<tr class="tot"><td>Total</td><td></td><td>${brl2(tot)}</td><td>100%</td></tr></tbody></table>`;
   const vagos = D.espacos.filter(e=>e.status==='Vago'), ocup = D.espacos.filter(e=>e.status==='Ocupado');
   const estour = O.rows.filter(x=>x.p>1.1);
   const ehMes = periodo!=='ano';
+  const P = aplicacoes(idx);
+  const ph = (t)=>`<div class="ph"><b>${t}</b><span>Coworking Together · ${titulo}</span></div>`;
+  // DRE resumida (só linhas principais) para a 1ª página
+  let dreR=`<table class="avoid"><thead><tr><th>Conta</th>${cols.map((c,j)=>`<th>${c.n}</th>${j===0||j===cols.length-1?'<th>AV%</th>':''}`).join('')}</tr></thead><tbody>`;
+  L.forEach(r=>{ dreR+=`<tr class="${r.tipo==='grp'?'':r.tipo}"><td>${esc(r.t)}</td>${r.vals.map((v,j)=>c2(v)+(j===0||j===cols.length-1?`<td>${av(v,cols[j].d.bruta)}</td>`:'')).join('')}</tr>`; });
+  dreR+='</tbody></table>';
+  // aplicações financeiras
+  let aplH;
+  if(P.vazio){ aplH=`<p class="nt" style="font-size:10.5px">Nenhuma aplicação lançada até este período. Preencha a aba "Aplicações Financeiras" da planilha.</p>`; }
+  else if(!P.det){
+    const ls=P.noRef.slice().sort((x,y)=>y.saldoFinal-x.saldoFinal);
+    aplH=`<table class="kv"><thead><tr><th>Banco / aplicação</th><th>Saldo</th><th>%</th></tr></thead><tbody>
+      ${ls.map(x=>`<tr><td style="white-space:normal">${esc(x.aplicacao)}${x.obs?`<br><span style="font-size:9.5px;color:#7A8199">${esc(x.obs)}</span>`:''}</td><td>${brl2(x.saldoFinal)}</td><td>${pct(P.saldo?x.saldoFinal/P.saldo:0,1)}</td></tr>`).join('')}
+      <tr class="tot main"><td>Total aplicado</td><td>${brl2(P.saldo)}</td><td>100%</td></tr>
+      <tr class="sub"><td colspan="3" style="white-space:normal">${P.saldoPrev!==null?`Variação vs ${M[P.prev]}: <b class="${P.saldo-P.saldoPrev<0?'neg':''}">${(P.saldo-P.saldoPrev>=0?'+':'')+brl2(P.saldo-P.saldoPrev)}</b>`:'Primeiro mês com aplicação lançada.'}</td></tr>
+    </tbody></table>`;
+  } else {
+    aplH=`<table class="kv"><thead><tr><th>Aplicação</th><th>Rendimento</th><th>Saldo final</th></tr></thead><tbody>
+      ${P.noRef.map(x=>`<tr><td style="white-space:normal">${esc(x.aplicacao)}${x.instituicao?' · '+esc(x.instituicao):''}</td><td>${brl2(x.rendimento)}</td><td>${brl2(x.saldoFinal)}</td></tr>`).join('')}
+      <tr class="tot main"><td>Total aplicado</td><td>${brl2(P.rendRef)}</td><td>${brl2(P.saldo)}</td></tr>
+      <tr class="sub"><td colspan="3" style="white-space:normal">Aportes ${brl2(P.aportes)} · resgates ${brl2(P.resgates)} · rendimento no ano ${brl2(P.rendAno)}</td></tr>
+    </tbody></table>`;
+  }
+  const atenc=[];
+  if(estour.length) atenc.push(`Acima de 110% do orçado: ${estour.map(x=>esc(x.tipo)).join(', ')}.`);
+  if(d.resultado<0) atenc.push(`Resultado do período negativo (${brl2(d.resultado)}).`);
+  else if(isFinite(I.margemLiq)&&I.margemLiq<0.18) atenc.push(`Margem líquida de ${pct(I.margemLiq,1)}, abaixo da meta de 18%.`);
+  if(vagos.length) atenc.push(`${vagos.length} espaço${vagos.length>1?'s':''} vago${vagos.length>1?'s':''}: potencial de ${brl2(oc.vago)}/mês.`);
+  if(ocup.length) atenc.push(`${ocup.length} espaço${ocup.length>1?'s':''} em uso sem receita (${brl2(oc.ocup)}/mês).`);
   const html = `
   <div class="rh"><div class="lg"><img src="${LOGO}" alt=""></div><div><h1>RELATÓRIO GERENCIAL</h1><p>${titulo} · gerado em ${dataHora(Date.now())}</p></div></div>
   <div class="st"></div>
-  <div class="rk avoid">
+  <div class="rk rk5 avoid">
     <div><small>Receita bruta</small><b>${brl(d.bruta)}</b><span>${pct(I.aproveit,0)} do projetado</span></div>
     <div><small>Despesas</small><b>${brl(desp)}</b><span>sem retiradas de lucro</span></div>
-    <div><small>Resultado do período</small><b class="${d.resultado<0?'neg':''}">${brl(d.resultado)}</b><span>margem ${pct(I.margemLiq,1)} · meta 18%</span></div>
-    <div><small>Espaços alugados</small><b>${al} de ${fis.length}</b><span>${pct(al/fis.length)} · ${ocup.length} ocupados · ${vagos.length} vagos</span></div>
+    <div><small>Resultado</small><b class="${d.resultado<0?'neg':''}">${brl(d.resultado)}</b><span>margem ${pct(I.margemLiq,1)} · meta 18%</span></div>
+    <div><small>Espaços alugados</small><b>${al} de ${fis.length}</b><span>${pct(al/fis.length)} · ${vagos.length} vagos</span></div>
+    <div><small>Saldo aplicado</small><b>${P.vazio?'–':brl(P.saldo)}</b><span>${P.vazio?'sem lançamento':`posição de ${M[P.ref]}`}</span></div>
   </div>
-  <h2>DRE gerencial</h2>${dreH}
-  <h2>Indicadores financeiros</h2>
-  <table class="avoid"><tbody>
-    <tr><td>Margem líquida</td><td>${pct(I.margemLiq,1)}</td><td class="lb">Margem EBITDA</td><td>${pct(I.margemEbitda,1)}</td></tr>
-    <tr><td>Carga tributária</td><td>${pct(I.carga,1)}</td><td class="lb">Ponto de equilíbrio (receita/mês)</td><td>${brl(I.peMes)}</td></tr>
-    <tr><td>Margem de segurança</td><td>${pct(I.seguranca,1)}</td><td class="lb">Receita realizada ÷ projetada</td><td>${pct(I.aproveit,1)}</td></tr>
-    ${ret?`<tr><td>Retiradas de lucro no período</td><td>${brl2(ret)}</td><td class="lb">Saldo após retiradas</td><td class="${d.saldo<0?'neg':''}">${brl2(d.saldo)}</td></tr>`:''}
-  </tbody></table>
-  ${(()=>{ const P=aplicacoes(idx); if(P.vazio) return ''; if(!P.det) return `<h2>Aplicações financeiras (posição de ${M[P.ref]})</h2>
-  <table class="avoid"><thead><tr><th>Banco / aplicação</th><th>Saldo em aplicação</th><th>%</th></tr></thead><tbody>
-  ${P.noRef.slice().sort((a,b)=>b.saldoFinal-a.saldoFinal).map(a=>`<tr><td>${esc(a.aplicacao)}</td><td>${money(a.saldoFinal)}</td><td>${pct(P.saldo?a.saldoFinal/P.saldo:0,1)}</td></tr>`).join('')}
-  <tr class="tot"><td>Total aplicado</td><td>${money(P.saldo)}</td><td>100%</td></tr>
-  ${P.saldoPrev!==null?`<tr class="sub"><td colspan="3" style="white-space:normal">Variação vs ${M[P.prev]}: ${(P.saldo-P.saldoPrev>=0?'+':'')+brl2(P.saldo-P.saldoPrev)}</td></tr>`:''}
-  </tbody></table>`; return `<h2>Aplicações financeiras (posição de ${M[P.ref]})</h2>
-  <table class="avoid"><thead><tr><th>Aplicação</th><th>Saldo inicial</th><th>Aportes</th><th>Resgates</th><th>Rendimento</th><th>Saldo final</th></tr></thead><tbody>
-  ${P.noRef.map(a=>`<tr><td>${esc(a.aplicacao)}${a.instituicao?' · '+esc(a.instituicao):''}</td><td>${money(a.saldoInicial)}</td><td>${money(a.aportes)}</td><td>${money(a.resgates)}</td><td>${money(a.rendimento)}</td><td>${money(a.saldoFinal)}</td></tr>`).join('')}
-  <tr class="tot"><td>Total aplicado</td><td>${money(sum(P.noRef,a=>a.saldoInicial))}</td><td>${money(sum(P.noRef,a=>a.aportes))}</td><td>${money(sum(P.noRef,a=>a.resgates))}</td><td>${money(P.rendRef)}</td><td>${money(P.saldo)}</td></tr>
-  <tr class="sub"><td colspan="6" style="white-space:normal">Rendimento no período: ${brl2(P.rendPer)} · Rendimento no ano: ${brl2(P.rendAno)}</td></tr>
-  </tbody></table>`; })()}
-  <div class="two">
-    <div class="avoid"><h2>Receita por tipo de serviço</h2>${tb(recT,mxR,'#1F8FAD',d.bruta)}</div>
-    <div class="avoid"><h2>Despesas por categoria</h2>${tb(despT,mxD,'#E08A1E',desp)}</div>
+  <h2>Resumo do resultado</h2>${dreR}
+  <div class="two avoid">
+    <div><h2>Indicadores financeiros</h2>
+      <table class="kv"><tbody>
+        <tr><td>Margem líquida</td><td>${pct(I.margemLiq,1)}</td></tr>
+        <tr><td>Margem EBITDA</td><td>${pct(I.margemEbitda,1)}</td></tr>
+        <tr><td>Carga tributária</td><td>${pct(I.carga,1)}</td></tr>
+        <tr><td>Ponto de equilíbrio (receita/mês)</td><td>${brl(I.peMes)}</td></tr>
+        <tr><td>Margem de segurança</td><td>${pct(I.seguranca,1)}</td></tr>
+        <tr><td>Receita realizada ÷ projetada</td><td>${pct(I.aproveit,1)}</td></tr>
+        ${ret?`<tr><td>Retiradas de lucro</td><td>${brl2(ret)}</td></tr><tr><td>Saldo após retiradas</td><td class="${d.saldo<0?'neg':''}">${brl2(d.saldo)}</td></tr>`:''}
+      </tbody></table></div>
+    <div><h2>Aplicações financeiras${P.vazio?'':` · ${M[P.ref]}`}</h2>${aplH}</div>
   </div>
-  <h2>Ocupação dos espaços (situação atual)</h2>
-  <table class="avoid"><tbody>
-    <tr><td>Receita contratada (alugados)</td><td>${brl2(oc.contr)} /mês</td></tr>
+  ${atenc.length?`<div class="avoid"><h2>Pontos de atenção</h2><div class="al"><ul>${atenc.map(x=>`<li>${x}</li>`).join('')}</ul></div></div>`:''}
+
+  <div class="pb"></div>${ph('DRE gerencial detalhada')}
+  ${dreH.replace('<table>','<table class="dd">')}
+  <p class="nt">Regime de caixa, conforme lançamentos da planilha. Retiradas de lucro ficam fora do resultado; rendimentos de aplicações não entram na DRE.</p>
+
+  <div class="pb"></div>${ph('Receitas, despesas e ocupação')}
+  <div class="two avoid">
+    <div><h2>Receita por tipo de serviço</h2>${tb(recT,mxR,'#1F8FAD',d.bruta)}</div>
+    <div><h2>Despesas por categoria</h2>${tb(despT,mxD,'#E08A1E',desp)}</div>
+  </div>
+  <div class="avoid"><h2>Ocupação dos espaços (situação atual)</h2>
+  <table><tbody>
+    <tr><td>Receita contratada (${al} alugados)</td><td>${brl2(oc.contr)} /mês</td></tr>
     <tr><td>Potencial em espaços vagos (${vagos.length})</td><td>${brl2(oc.vago)} /mês</td></tr>
     <tr><td>Em uso sem receita (${ocup.length} ocupados)</td><td>${brl2(oc.ocup)} /mês</td></tr>
     <tr class="sub"><td colspan="2" style="white-space:normal">Vagos: ${vagos.map(e=>esc(nomeEsp(e.nome))).join(', ')||'nenhum'}</td></tr>
     <tr class="sub"><td colspan="2" style="white-space:normal">Ocupados: ${ocup.map(e=>esc(nomeEsp(e.nome))).join(', ')||'nenhum'}</td></tr>
-  </tbody></table>
-  <h2>Orçamento × realizado ${ehMes?'(mês)':`(${O.nm} meses)`}</h2>
-  <table class="avoid"><thead><tr><th>Tipo de despesa</th><th>Orçado</th><th>Realizado</th><th>%</th><th>Situação</th></tr></thead><tbody>
+  </tbody></table></div>
+  <div class="avoid"><h2>Orçamento × realizado ${ehMes?'(mês)':`(${O.nm} meses)`}</h2>
+  <table class="dd"><thead><tr><th>Tipo de despesa</th><th>Orçado</th><th>Realizado</th><th>%</th><th>Situação</th></tr></thead><tbody>
     ${O.rows.filter(x=>x.r>0||x.p>0).map(x=>`<tr><td>${esc(x.tipo)}</td><td>${brl2(x.b)}</td><td>${brl2(x.r)}</td><td class="${x.p>1.1?'neg':''}">${pct(x.p)}</td><td>${stOrc(x.p)[1]}</td></tr>`).join('')}
     <tr class="tot"><td>Total</td><td>${brl2(O.tb)}</td><td>${brl2(O.tr)}</td><td>${pct(O.tr/O.tb)}</td><td></td></tr>
-  </tbody></table>
-  ${estour.length?`<p style="margin:6px 0 0;font-size:10.5px">Atenção: ${estour.map(x=>esc(x.tipo)).join(', ')} ficaram acima de 110% do orçado.</p>`:''}
+  </tbody></table></div>
   <div class="ft"><span>Fonte: ${esc(META.arquivo)} · planilha salva em ${dataHora(META.salvoEm)}</span><span>Coworking Together · uso interno</span></div>`;
   const el = document.getElementById('rel'); el.innerHTML = html; return {el, titulo};
 }
@@ -689,11 +735,14 @@ async function gerarPDF(){
   if(typeof html2pdf==='undefined'){ toast('Não foi possível carregar o gerador de PDF. Verifique a internet e tente de novo.'); return; }
   b.disabled=true; b.textContent='Gerando PDF…';
   try{
-    const {el} = montarRelatorio();
+    const {el, titulo} = montarRelatorio();
     const nome = periodo==='ano' ? `Relatorio-Coworking-Acumulado-${MS[0]}-${MS[lastFull]}-2026.pdf` : `Relatorio-Coworking-${norm(M[+periodo]).replace(/ /g,'-')}-2026.pdf`;
     await html2pdf().set({margin:[10,10,12,10], filename:nome, image:{type:'jpeg',quality:0.96},
       html2canvas:{scale:2, useCORS:true, backgroundColor:'#ffffff', scrollX:0, scrollY:0},
-      jsPDF:{unit:'mm', format:'a4', orientation:'portrait'}, pagebreak:{mode:['css','legacy'], avoid:['tr','.avoid']}}).from(el).save();
+      jsPDF:{unit:'mm', format:'a4', orientation:'portrait'}, pagebreak:{mode:['css','legacy'], avoid:['tr','.avoid']}}).from(el).toPdf().get('pdf').then(pdf=>{
+      const n=pdf.internal.getNumberOfPages(), W=pdf.internal.pageSize.getWidth(), H=pdf.internal.pageSize.getHeight();
+      for(let i=1;i<=n;i++){ pdf.setPage(i); pdf.setFontSize(7.5); pdf.setTextColor(122,129,153); pdf.text('Página '+i+' de '+n, W-10, H-5, {align:'right'}); pdf.text('Coworking Together · Relatório gerencial · '+titulo.replace(/[^\x20-\x7E\u00A0-\u00FF]/g,'-'), 10, H-5); }
+    }).save();
     toast('PDF gerado: '+nome);
   }catch(e){ console.error(e); toast('Não foi possível gerar o PDF: '+e.message,6000); }
   finally{ b.disabled=false; b.textContent='Gerar relatório PDF'; document.getElementById('rel').innerHTML=''; }
